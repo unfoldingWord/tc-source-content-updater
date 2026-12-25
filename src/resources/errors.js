@@ -15,3 +15,4 @@ export const FAILED_TO_PROCESS_RESOURCE = 'Failed to process resource';
 export const LANGUAGE_LIST_EMPTY = 'Language list is empty';
 export const MANIFEST_NOT_FOUND = 'Manifest not found';
 export const INVALID_BOOK_CODE = 'Invalid Book Code';
+export const LEXICON_NOT_RELEASED = 'Only releases of lexicons can be downloaded, and no release was given';

@@ -32,7 +32,7 @@ export function isLexiconSubject(subject) {
 }
 
 /**
- * check if catalog item is a lexicon that we support
+ * check if catalog item is a lexicon that we support. It must be a release, not a branch such as master
  * @param {object} catalogItem
  * @param {string} resourceId - id of the catalog item without the language
  * @return {boolean}
@@ -41,6 +41,7 @@ export function isSupportedLexicon(catalogItem, resourceId) {
   return isLexiconSubject(catalogItem.subject) &&
     (LEXICON_SUBJECT_IDS[catalogItem.subject.replace(/ /g, '_')] === resourceId) &&
     LEXICON_OWNERS.includes(catalogItem.owner) &&
+    (catalogItem.ref_type === 'tag') &&
     (catalogItem.checking_level >= LEXICON_MIN_CHECKING_LEVEL);
 }
 

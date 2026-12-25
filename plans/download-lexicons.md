@@ -36,7 +36,7 @@ Status (2026-12-25): `en_ugl` v0.6 and `en_uhl` v0.3 are released with the `tc-r
 1. Install the new version, and pass `includeLexicons` in both `getLatestResources` calls and both `getLocalResourceList` calls in `SourceContentUpdatesActions.js`.
 2. `copyMissingSubfolders` in `ResourcesHelpers.js`: at startup, copy the bundled lexicon only if the user has no equal or newer version. Today it would put v0.5 back after v0.6 replaced it.
 3. The update dialog needs no new code: it would show "UGL - Greek_Lexicon". Improve that label if wanted.
-4. `updateLexicon.js` can keep building the bundle. It reads `master` by default, so run it with `--ref=v0.6` (Greek) or `--ref=v0.3` (Hebrew) to match the releases. Don't update the bundle until Step 4 is done: the v0.5 to v0.6 test needs the older one.
+4. `updateLexicon.js` can keep building the bundle. It reads `master` by default, so run it with `--ref=v0.6` (Greek) or `--ref=v0.3` (Hebrew) to match the releases (update: it now only uses releases, the latest by default, so `--ref` is only needed for an older one). Don't update the bundle until Step 4 is done: the v0.5 to v0.6 test needs the older one.
 5. Add tests for the startup copy and the update list. `checking-tool-wrapper` 8.0.6 needs no change.
 
 ## Step 4: Check it end to end

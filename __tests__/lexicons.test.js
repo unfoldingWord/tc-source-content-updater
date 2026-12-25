@@ -3,6 +3,7 @@ import path from 'path-extra';
 import nock from 'nock';
 import Updater, {SUBJECT, apiHelpers, lexiconHelpers, parseHelpers} from '../src';
 import {DCS_BASE_URL} from '../src/helpers/apiHelpers';
+import * as resourcesDownloadHelpers from '../src/helpers/resourcesDownloadHelpers';
 
 const RESOURCES = '/resources';
 const UGL_PATH = path.join(RESOURCES, 'en/lexicons/ugl');
@@ -22,6 +23,7 @@ function makeEntry(changes = {}) {
     language,
     subject: changes.subject || 'Greek Lexicon',
     stage: 'prod',
+    ref_type: 'tag',
     branch_or_tag_name: `v${version}`,
     release: {tag_name: `v${version}`},
     zipball_url: `${DCS_BASE_URL}/${owner}/${name}/archive/v${version}.zip`,
@@ -29,6 +31,16 @@ function makeEntry(changes = {}) {
     books: ['ugl'],
     repo: {checking_level},
   };
+}
+
+/**
+ * make the entry that DCS returns at the latest stage when master is newer than the release
+ * @param {string} branch
+ * @return {object}
+ */
+function makeBranchEntry(branch = 'master') {
+  return {...makeEntry(), stage: 'latest', ref_type: 'branch', branch_or_tag_name: branch, release: null,
+    zipball_url: `${DCS_BASE_URL}/unfoldingWord/en_ugl/archive/0fecc6b87d.zip`};
 }
 
 const ULT = makeEntry({name: 'en_ult', subject: 'Aligned Bible', version: '80', checking_level: '3'});
@@ -108,6 +120,29 @@ describe('lexicons', () => {
       ])).toEqual([]);
     });
 
+    it('does not offer a branch, even if it is named like a version', async () => {
+      expect(await getUpdates([makeBranchEntry()])).toEqual([]);
+      expect(await getUpdates([makeBranchEntry('v0.7')])).toEqual([]);
+    });
+
+    it('offers the release at the latest stage, even if master is newer', async () => {
+      nock.cleanAll();
+      nock(DCS_BASE_URL).persist().get('/api/v1/catalog/search').query(true).reply((uri) => {
+        const params = new URL(uri, DCS_BASE_URL).searchParams;
+        const isLexiconSearch = params.get('subject').includes('Greek Lexicon');
+        const lexicon = params.get('stage') === 'latest' ? makeBranchEntry() : makeEntry();
+        const data = isLexiconSearch ? [lexicon] : (params.get('owner') ? [] : [ULT]);
+        return [200, {data}, {'X-Total-Count': String(data.length)}];
+      });
+      const updater = new Updater();
+      await updater.getLatestResources([], {...LEXICONS, stage: 'latest'});
+      const found = updater.updatedCatalogResources.map(({resourceId, version, downloadUrl}) => [resourceId, version, downloadUrl]);
+      expect(found.sort()).toEqual([
+        ['ugl', '0.6', `${DCS_BASE_URL}/unfoldingWord/en_ugl/archive/v0.6.zip`],
+        ['ult', '80', ULT.zipball_url],
+      ]);
+    });
+
     it('still requires checking level 2 for other resources', async () => {
       expect(await getUpdates([{...ULT, repo: {checking_level: '1'}}])).toEqual([]);
     });
@@ -157,6 +192,16 @@ describe('lexicons', () => {
   });
 
   describe('download', () => {
+    ['master', undefined].forEach((version) => {
+      it(`does not download a lexicon with version ${version}`, async () => {
+        const resource = {languageId: 'en', resourceId: 'ugl', owner: 'unfoldingWord', subject: 'Greek_Lexicon', version,
+          downloadUrl: `${DCS_BASE_URL}/unfoldingWord/en_ugl/archive/v0.6.zip`};
+        await expect(resourcesDownloadHelpers.downloadAndProcessResource(resource, RESOURCES, []))
+          .rejects.toThrow(/release/);
+        expect(fs.existsSync(UGL_PATH)).toBeFalsy();
+      });
+    });
+
     it('installs the lexicon and only removes older versions from the same owner', async () => {
       fs.outputJsonSync(path.join(UGL_PATH, 'v0.5_unfoldingWord/content/26.json'), {});
       fs.outputJsonSync(path.join(UGL_PATH, 'v0.3_Door43-Catalog/content/26.json'), {});

@@ -290,8 +290,12 @@ export async function getCatalog(config = {}) {
   const fetchDoor43Catalog = !config.ignoreDoor43Catalog;
   const catalogReleases = fetchDoor43Catalog ? await searchCatalogNext(searchParams) : [];
   console.log(`getCatalog - found ${catalogReleases.length} items in old Door43-Catalog`);
+  // only releases are used for lexicons. The latest stage would return the master branch in place of the release, so
+  //    then the lexicons need their own search.
+  const searchLexiconsSeparately = config.includeLexicons && (config.stage === STAGE.LATEST);
+  const includeLexiconSubjects = config.includeLexicons && !searchLexiconsSeparately;
   searchParams = {
-    subject: config.includeLexicons ? `${SUBJECT.ALL_TC_RESOURCES},${SUBJECT.LEXICONS}` : SUBJECT.ALL_TC_RESOURCES,
+    subject: includeLexiconSubjects ? `${SUBJECT.ALL_TC_RESOURCES},${SUBJECT.LEXICONS}` : SUBJECT.ALL_TC_RESOURCES,
     stage: config.stage || STAGE.PROD,
     DCS_BASE_URL: config.DCS_BASE_URL,
     partialMatch: '0',
@@ -299,6 +303,10 @@ export async function getCatalog(config = {}) {
     topic: config.topic,
   };
   const newCatalogReleases = await searchCatalogNext(searchParams);
+  if (searchLexiconsSeparately) {
+    const lexicons = await searchCatalogNext({...searchParams, subject: SUBJECT.LEXICONS, stage: STAGE.PROD});
+    newCatalogReleases.push(...lexicons);
+  }
   console.log(`getCatalog - found ${newCatalogReleases.length} items in catalog next`);
 
   let catalogReleases_ = filterOutMasterBranch(catalogReleases, ['obs', 'obs-tn'], newCatalogReleases);
