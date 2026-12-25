@@ -61,16 +61,19 @@ To try changes in translationCore without publishing, install the branch there: 
 - `TSV_Translation_Notes` → `translationHelps/tnArticleHelpers`
 - `Translation_Academy` → `translationHelps/taArticleHelpers`
 - `Bible`, `Aligned_Bible`, `Greek_New_Testament`, `Hebrew_Old_Testament` → `packageParseHelpers.parseBiblePackage` (USFM → per-chapter JSON)
+- `Greek_Lexicon`, `Hebrew-Aramaic_Lexicon` → `lexiconHelpers.processLexicon`
 - anything else is copied as-is
 
 It then writes `manifest.json` with `version`, `modifiedTime` and `stage`.
 
-Only subjects listed in `parseHelpers.TC_RESOURCES` are recognised. Others in the catalog are ignored.
+Only subjects listed in `parseHelpers.TC_RESOURCES` are recognised, plus the lexicons if asked for. Others in the catalog are ignored.
+
+**Lexicons** (`ugl`, `uhl`) are opt-in: pass `includeLexicons: true` to both `getLocalResourceList` and `getLatestResources`. The rules are in `lexiconHelpers.js`. They differ from other resources: checking level 1 is enough, only `unfoldingWord` repos are offered, updates go by version instead of modified time (lexicons bundled with translationCore have no manifest), and older versions from the same owner are deleted after a download. For other resources `removeUnusedResources` is called without an owner, so it finds nothing to delete.
 
 **Dependency downloads:** processing tN or TWL needs the original-language Bible (UGNT/UHB) and other helps (e.g. tA, tW), so their processors may call back into `downloadAndProcessResource` to fetch missing dependencies (`tnArticleHelpers.getMissingResources`, `getMissingOriginalResource`, `getMissingHelpsResource`). Group data for tN and TWL is produced with `tsv-groupdata-parser`.
 
 ### On-disk layout and owners
-Resources end up at `<resourcesPath>/<languageId>/<bibles|translationHelps>/<resourceName>/v<version>_<owner>` (see `resourcesHelpers.getActualResourcePath`). Owner is part of the version folder name (`addOwnerToKey`, `OWNER_SEPARATOR = '_'`, `encodeOwnerStr`). Versions are sorted and selected by owner, with `DEFAULT_OWNER = 'Door43-Catalog'` as the fallback. Pre-release state (non-`prod` stage) is tracked in the main resources manifest by `resourcesDownloadHelpers` (`doingPreRelease`, `setResourcesPreReleaseStateFromStage`).
+Resources end up at `<resourcesPath>/<languageId>/<bibles|translationHelps|lexicons>/<resourceName>/v<version>_<owner>` (see `resourcesHelpers.getActualResourcePath`). Owner is part of the version folder name (`addOwnerToKey`, `OWNER_SEPARATOR = '_'`, `encodeOwnerStr`). Versions are sorted and selected by owner, with `DEFAULT_OWNER = 'Door43-Catalog'` as the fallback. Pre-release state (non-`prod` stage) is tracked in the main resources manifest by `resourcesDownloadHelpers` (`doingPreRelease`, `setResourcesPreReleaseStateFromStage`).
 
 Error message strings are in `src/resources/errors.js`. Bible book and original-language constants are in `src/resources/bible.js`.
 
