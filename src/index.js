@@ -14,12 +14,14 @@ import * as tnArticleHelpers from './helpers/translationHelps/tnArticleHelpers';
 import * as resourcesDownloadHelpers from './helpers/resourcesDownloadHelpers';
 import * as downloadHelpers from './helpers/downloadHelpers';
 import * as resourcesHelpers from './helpers/resourcesHelpers';
+import * as lexiconHelpers from './helpers/lexiconHelpers';
 import * as zipFileHelpers from './helpers/zipFileHelpers';
 import * as unzipFileHelpers from './helpers/unzipFileHelpers';
 export {getOtherTnsOLVersions} from './helpers/translationHelps/tnArticleHelpers';
 export {
   apiHelpers,
   downloadHelpers,
+  lexiconHelpers,
   parseHelpers,
   resourcesHelpers,
   resourcesDownloadHelpers,
@@ -64,6 +66,8 @@ export const SUBJECT = {
   TRANSLATION_WORDS: 'Translation Words,TSV Translation Words Links',
   TRANSLATION_NOTES: 'TSV Translation Notes',
   TRANSLATION_ACADEMY: 'Translation Academy',
+  // original language lexicons. These are not in ALL_TC_RESOURCES, use config.includeLexicons to get them.
+  LEXICONS: 'Greek Lexicon,Hebrew-Aramaic Lexicon',
 };
 
 export const SORT = {
@@ -94,6 +98,7 @@ Updater.prototype = {};
  * Updater instance. This function has no return value
  * @param {object} config
  * @param {string|null} config.stage - stage for search, default is prod
+ * @param {boolean} config.includeLexicons - if true then also include the Greek and Hebrew lexicons, default is false
  */
 Updater.prototype.updateCatalog = async function(config = {}) {
   this.lastStage = config.stage;
@@ -177,6 +182,7 @@ Updater.prototype.getLatestDownloadErrorsStr = function() {
  * @param {array|null} config.filterByOwner - if given, a list of owners to allow for download, updatedCatalogResources and returned list will be limited to these owners
  * @param {object|null} config.latestManifestKey - for resource type make sure manifest key is at specific version, by subject
  * @param {string|null} config.stage - stage for search, default is prod
+ * @param {boolean} config.includeLexicons - if true then also include the Greek and Hebrew lexicons, default is false
  * * @return {
  *          Array.<{
  *                   languageId: String,

@@ -9,6 +9,7 @@ import {
   getVersionAndOwnerFromPath,
 } from './resourcesHelpers';
 import {getResourceInfo, RESOURCE_ID_MAP} from './parseHelpers';
+import {LEXICON_CONTENT_FOLDER, LEXICONS_FOLDER} from './lexiconHelpers';
 
 const request = require('request');
 export const DOOR43_CATALOG = `Door43-Catalog`;
@@ -275,6 +276,7 @@ function filterOutMasterBranch(catalog, ignoredResources = [], newCatalog = []) 
  * get published catalog - combines catalog next releases with old catalog
  * @param {object} config
  * @param {string|null} config.stage - stage for search, default is prod
+ * @param {boolean} config.includeLexicons - if true then also include the Greek and Hebrew lexicons, default is false
  * @return {Promise<*[]>}
  */
 export async function getCatalog(config = {}) {
@@ -289,7 +291,7 @@ export async function getCatalog(config = {}) {
   const catalogReleases = fetchDoor43Catalog ? await searchCatalogNext(searchParams) : [];
   console.log(`getCatalog - found ${catalogReleases.length} items in old Door43-Catalog`);
   searchParams = {
-    subject: SUBJECT.ALL_TC_RESOURCES,
+    subject: config.includeLexicons ? `${SUBJECT.ALL_TC_RESOURCES},${SUBJECT.LEXICONS}` : SUBJECT.ALL_TC_RESOURCES,
     stage: config.stage || STAGE.PROD,
     DCS_BASE_URL: config.DCS_BASE_URL,
     partialMatch: '0',
@@ -579,11 +581,47 @@ function addLocalResource(resourceLatestPath, pathToResourceManifestFile, langua
 }
 
 /**
+ * add the latest version from each owner of the lexicons for a language
+ * @param {string} resourcesPath
+ * @param {string} languageId
+ * @param {array} localResourceList
+ */
+function addLocalLexicons(resourcesPath, languageId, localResourceList) {
+  const lexiconsPath = path.join(resourcesPath, languageId, LEXICONS_FOLDER);
+
+  for (const lexiconId of cleanReaddirSync(lexiconsPath)) {
+    const latestVersions = getLatestVersionsAndOwners(path.join(lexiconsPath, lexiconId)) || {};
+
+    for (const versionPath of Object.values(latestVersions)) {
+      // the lexicons bundled with translationCore have their entries in contents.zip until they are installed
+      const hasContent = [LEXICON_CONTENT_FOLDER, 'contents.zip'].some((name) => fs.existsSync(path.join(versionPath, name)));
+      if (!hasContent) {
+        console.log(`addLocalLexicons(): no content found in ${versionPath}`);
+        continue;
+      }
+
+      const {version, owner} = getVersionAndOwnerFromPath(versionPath);
+      const manifest = readJsonFile(path.join(versionPath, 'manifest.json')) || {}; // bundled lexicons have no manifest
+      localResourceList.push({
+        languageId,
+        resourceId: lexiconId,
+        owner,
+        version,
+        modifiedTime: manifest.catalog_modified_time,
+        manifest,
+      });
+    }
+  }
+}
+
+/**
  * get local resources
  * @param {string} resourcesPath
+ * @param {object} config
+ * @param {boolean} config.includeLexicons - if true then also include the Greek and Hebrew lexicons, default is false
  * @return {null|*[]}
  */
-export const getLocalResourceList = (resourcesPath) => {
+export const getLocalResourceList = (resourcesPath, config = {}) => {
   try {
     if (!fs.existsSync(resourcesPath)) {
       fs.ensureDirSync(resourcesPath);
@@ -629,6 +667,10 @@ export const getLocalResourceList = (resourcesPath) => {
           }
         }
       });
+
+      if (config.includeLexicons) {
+        addLocalLexicons(resourcesPath, languageId, localResourceList);
+      }
     }
     return localResourceList;
   } catch (error) {

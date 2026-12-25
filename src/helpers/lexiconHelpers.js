@@ -1,0 +1,188 @@
+import fs from 'fs-extra';
+import path from 'path-extra';
+// helpers
+import {formatError, getResourceManifest} from './resourcesHelpers';
+// constants
+import * as errors from '../resources/errors';
+
+// catalog subjects of the original language lexicons, and the resource id that goes with each
+export const LEXICON_SUBJECT_IDS = {
+  'Greek_Lexicon': 'ugl',
+  'Hebrew-Aramaic_Lexicon': 'uhl',
+};
+export const LEXICON_IDS = Object.values(LEXICON_SUBJECT_IDS);
+// translationCore uses the highest lexicon version from any owner, so for now only this owner's lexicons are offered.
+//    Otherwise a higher version from another owner would silently replace it.
+export const LEXICON_OWNERS = ['unfoldingWord'];
+export const LEXICON_MIN_CHECKING_LEVEL = 1;
+export const LEXICONS_FOLDER = 'lexicons';
+export const LEXICON_CONTENT_FOLDER = 'content';
+export const LEXICON_ENTRY_FIELDS = ['brief', 'long', 'brief_modern', 'long_modern']; // the fields that translationCore uses
+const LEXICON_INDEX_FILE = 'index.json';
+const MAX_IDS_IN_MESSAGE = 10;
+
+/**
+ * check if subject is for an original language lexicon
+ * @param {string} subject - with either spaces or underscores
+ * @return {boolean}
+ */
+export function isLexiconSubject(subject) {
+  return typeof subject === 'string' &&
+    LEXICON_SUBJECT_IDS.hasOwnProperty(subject.replace(/ /g, '_'));
+}
+
+/**
+ * check if catalog item is a lexicon that we support
+ * @param {object} catalogItem
+ * @param {string} resourceId - id of the catalog item without the language
+ * @return {boolean}
+ */
+export function isSupportedLexicon(catalogItem, resourceId) {
+  return isLexiconSubject(catalogItem.subject) &&
+    (LEXICON_SUBJECT_IDS[catalogItem.subject.replace(/ /g, '_')] === resourceId) &&
+    LEXICON_OWNERS.includes(catalogItem.owner) &&
+    (catalogItem.checking_level >= LEXICON_MIN_CHECKING_LEVEL);
+}
+
+/**
+ * shorten a list of entry ids for use in a message
+ * @param {string[]} ids
+ * @return {string}
+ */
+function summarizeIds(ids) {
+  const shown = ids.slice(0, MAX_IDS_IN_MESSAGE).join(', ');
+  return `${ids.length} (${shown}${ids.length > MAX_IDS_IN_MESSAGE ? ', ...' : ''})`;
+}
+
+/**
+ * get what we need from the manifest of a lexicon repo
+ * @param {object} manifest - parsed manifest.yaml
+ * @return {{languageId: string, lexiconId: string, version: string, contentPath: string}} contentPath is the folder of
+ *    the entries, relative to the repo (throws exception if manifest is not valid)
+ */
+export function parseLexiconManifest(manifest) {
+  const core = (manifest && manifest.dublin_core) || {};
+  const languageId = core.language && core.language.identifier;
+  const lexiconId = core.identifier;
+  const version = String(core.version === undefined ? '' : core.version).replace(/^v/i, '');
+
+  if (!languageId) {
+    throw new Error('Lexicon manifest has no language identifier');
+  }
+  if (!LEXICON_IDS.includes(lexiconId)) {
+    throw new Error(`Lexicon manifest identifier should be one of ${LEXICON_IDS.join(', ')}, but is ${lexiconId}`);
+  }
+
+  const project = (manifest.projects || []).find(({identifier}) => identifier === lexiconId);
+  if (!project || !project.path) {
+    throw new Error(`Lexicon manifest has no path for project ${lexiconId}`);
+  }
+
+  const contentPath = path.posix.normalize(project.path.replace(/\\/g, '/')).replace(/\/$/, '');
+  if (path.posix.isAbsolute(contentPath) || path.win32.isAbsolute(contentPath) || contentPath.split('/').includes('..')) {
+    throw new Error(`Lexicon manifest has a path outside of the resource: ${project.path}`);
+  }
+  return {languageId, lexiconId, version, contentPath};
+}
+
+/**
+ * read and validate all the entries in a folder
+ * @param {string} contentPath - folder with a <Strong's number>.json file for each entry
+ * @return {{entries: object, emptyBriefs: string[]}} entries by id, with only the fields that translationCore uses
+ *    (throws exception if any are not valid)
+ */
+export function readLexiconEntries(contentPath) {
+  if (!fs.existsSync(contentPath) || !fs.lstatSync(contentPath).isDirectory()) {
+    throw new Error(`Lexicon content folder not found: ${contentPath}`);
+  }
+
+  const entries = {};
+  const emptyBriefs = [];
+  const invalid = [];
+
+  for (const fileName of fs.readdirSync(contentPath)) {
+    const match = fileName.match(/^(\d+)\.json$/);
+    if (!match) {
+      throw new Error(`Unexpected file in lexicon content: ${fileName}`);
+    }
+
+    const id = match[1];
+    let data;
+    try {
+      data = fs.readJsonSync(path.join(contentPath, fileName));
+    } catch (e) {
+      throw new Error(`Could not read lexicon entry ${fileName}: ${e.message}`);
+    }
+
+    if (!data || typeof data.long !== 'string' || !data.long.trim()) {
+      invalid.push(id);
+      continue;
+    }
+
+    const entry = {brief: ''};
+    for (const field of LEXICON_ENTRY_FIELDS) {
+      if (data[field]) {
+        entry[field] = data[field];
+      }
+    }
+    if (!entry.brief) {
+      emptyBriefs.push(id);
+    }
+    entries[id] = entry;
+  }
+
+  if (invalid.length) {
+    throw new Error(`Lexicon entries without a "long" text: ${summarizeIds(invalid)}`);
+  }
+  if (!Object.keys(entries).length) {
+    throw new Error(`No lexicon entries found in ${contentPath}`);
+  }
+  return {entries, emptyBriefs};
+}
+
+/**
+ * Processes the extracted files of a lexicon into the layout that translationCore reads: content/<Strong's number>.json,
+ *    plus index.json if the repo has one next to its entries. Nothing is written unless all the entries are valid.
+ * @param {object} resource - resource object
+ * @param {string} sourcePath - path to the extracted files that came from the zip file in the catalog
+ * @param {string} outputPath - path to place the processed files WITHOUT version in the path
+ */
+export function processLexicon(resource, sourcePath, outputPath) {
+  if (!resource || typeof resource !== 'object' || !resource.languageId || !resource.resourceId) {
+    throw Error(formatError(resource, errors.RESOURCE_NOT_GIVEN));
+  }
+  if (!sourcePath) {
+    throw Error(formatError(resource, errors.SOURCE_PATH_NOT_GIVEN));
+  }
+  if (!fs.pathExistsSync(sourcePath)) {
+    throw Error(formatError(resource, errors.SOURCE_PATH_NOT_EXIST));
+  }
+  if (!outputPath) {
+    throw Error(formatError(resource, errors.OUTPUT_PATH_NOT_GIVEN));
+  }
+
+  const manifest = getResourceManifest(sourcePath);
+  if (!manifest) {
+    throw Error(formatError(resource, errors.MANIFEST_NOT_FOUND));
+  }
+
+  const {languageId, lexiconId, contentPath} = parseLexiconManifest(manifest);
+  if ((languageId.toLowerCase() !== resource.languageId.toLowerCase()) || (lexiconId !== resource.resourceId)) {
+    throw new Error(`Expected lexicon ${resource.languageId}_${resource.resourceId}, but manifest is for ${languageId}_${lexiconId}`);
+  }
+
+  const sourceContentPath = path.join(sourcePath, contentPath);
+  const {entries, emptyBriefs} = readLexiconEntries(sourceContentPath);
+  if (emptyBriefs.length) {
+    console.warn(`processLexicon() - ${languageId}_${lexiconId} has entries with an empty "brief": ${summarizeIds(emptyBriefs)}`);
+  }
+
+  for (const id of Object.keys(entries)) {
+    fs.outputJsonSync(path.join(outputPath, LEXICON_CONTENT_FOLDER, `${id}.json`), entries[id]);
+  }
+
+  const indexPath = path.join(path.dirname(sourceContentPath), LEXICON_INDEX_FILE);
+  if (fs.existsSync(indexPath)) {
+    fs.copySync(indexPath, path.join(outputPath, LEXICON_INDEX_FILE));
+  }
+}

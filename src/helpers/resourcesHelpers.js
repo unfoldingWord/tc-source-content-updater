@@ -10,6 +10,7 @@ import * as tnArticleHelpers from './translationHelps/tnArticleHelpers';
 import * as taArticleHelpers from './translationHelps/taArticleHelpers';
 import * as twGroupDataHelpers from './translationHelps/twGroupDataHelpers';
 import * as packageParseHelpers from './packageParseHelpers';
+import {isLexiconSubject, LEXICONS_FOLDER, processLexicon} from './lexiconHelpers';
 // constants
 import * as errors from '../resources/errors';
 import * as Bible from '../resources/bible';
@@ -388,6 +389,10 @@ export async function processResource(resource, sourcePath, resourcesPath, downl
       case 'Hebrew_Old_Testament':
         packageParseHelpers.parseBiblePackage(resource, sourcePath, processedFilesPath, config);
         break;
+      case 'Greek_Lexicon':
+      case 'Hebrew-Aramaic_Lexicon':
+        processLexicon(resource, sourcePath, processedFilesPath);
+        break;
       default:
         fs.copySync(sourcePath, processedFilesPath);
     }
@@ -456,6 +461,8 @@ export function getActualResourcePath(resource, resourcesPath) {
   if (TRANSLATION_HELPS_INDEX[resourceName]) {
     resourceName = TRANSLATION_HELPS_INDEX[resourceName];
     type = 'translationHelps';
+  } else if (isLexiconSubject(resource.subject)) {
+    type = LEXICONS_FOLDER;
   }
   const version = 'v' + resource.version;
   const versionDir = addOwnerToKey(version, resource.owner);

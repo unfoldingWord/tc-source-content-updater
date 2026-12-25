@@ -45,7 +45,7 @@ Note: In order to limit the amount of API calls the door43 repo, the Updater obj
 
 ## Updater Object
 
-**`getLatestResources(localResourceList)`**:
+**`getLatestResources(localResourceList, config)`**:
 
 - **Description**
 Used to initiate a load of the latest resource so that the user can then select which ones
@@ -53,6 +53,7 @@ they would like to update.
 Note: This function only returns the resources that are not up to date on the user machine
 before the request
 - @param {boolean} **localResourceList** - list of resources that are on the users local machine already
+- @param {boolean} **config.includeLexicons** - also check for the Greek and Hebrew lexicons, default is false (see [Lexicons](#lexicons))
 - @return {Promise} - Array of languages that have updates in catalog (returns null on error)
 
 **`updateCatalog()`**:
@@ -93,6 +94,21 @@ Updater instance. This function has no return value
 - @param {string} **biblePath** Path to the Bible with aligned data
 - @param {string} **outputPath** Path where the translationWords group data is to be placed WITHOUT version
 - @return {string} Path where tW was generated with version
+
+## Lexicons
+
+The Greek (`ugl`) and Hebrew-Aramaic (`uhl`) lexicons are only included if you ask for them, both when listing the local resources and when checking for updates:
+
+```js
+const config = {includeLexicons: true};
+const localResourceList = apiHelpers.getLocalResourceList(resourcesPath, config);
+await Updater.getLatestResources(localResourceList, config);
+await Updater.downloadResources(['en'], resourcesPath);
+```
+
+- They are saved as `<languageId>/lexicons/<ugl|uhl>/v<version>_<owner>/content/<Strong's number>.json`, with only the `brief`, `long`, `brief_modern` and `long_modern` fields. Older versions from the same owner are deleted.
+- A lexicon is offered if its version is higher than the local one, so each release needs a new version number.
+- To be offered, a repo must be in the `unfoldingWord` org and have a release. Its `manifest.yaml` needs the subject `Greek Lexicon` with identifier `ugl`, or `Hebrew-Aramaic Lexicon` with `uhl`, and a checking level of at least 1.
 
 ## Testing your changes without publishing new version
 

@@ -2,6 +2,7 @@
 import semver from 'semver';
 import * as ERROR from '../resources/errors';
 import {sortDownloableResources} from './resourcesDownloadHelpers';
+import {isLexiconSubject, isSupportedLexicon, LEXICON_SUBJECT_IDS} from './lexiconHelpers';
 
 // the following are the subject found in the door43 catalog.
 // if a subject isn't found in this list then it will be ignored by the source content updater
@@ -109,6 +110,32 @@ export function getUpdatedLanguageList(updatedRemoteResources) {
 }
 
 /**
+ * check if the lexicon in the catalog is newer than the local one. This goes by version rather than by modified time,
+ *    since the lexicons bundled with translationCore have no manifest with the modified time.
+ * @param {object} catalogResource
+ * @param {string} localVersion - e.g. v0.5
+ * @param {string|undefined} localModifiedTime
+ * @return {boolean}
+ */
+function isRemoteLexiconNewer(catalogResource, localVersion, localModifiedTime) {
+  const clean = (version) => String(version || '').replace(/^v/i, '');
+  const remote = clean(catalogResource.version);
+  const local = clean(localVersion);
+
+  if (remote === local) {
+    return false;
+  }
+  if (semver.coerce(remote) && semver.coerce(local)) {
+    const difference = compareVersions(remote, local);
+    if (difference) {
+      return difference > 0;
+    }
+  }
+  // only a suffix differs (e.g. 0.7-rc1 and 0.7), or not version numbers
+  return !localModifiedTime || (catalogResource.remoteModifiedTime > localModifiedTime);
+}
+
+/**
  * search remote resources for match similar to local resource, but with given resourceId.  Return true if remote resource is newer
  * @param {String} resourceId
  * @param {Array} remoteResources
@@ -128,8 +155,12 @@ function isRemoteNewerResLookup(resourceId, remoteResources, localResource) {
   if (index >= 0) {
     catalogResource = remoteResources[index];
     const localModifiedTime = localResource.modifiedTime || (localResource.manifest && localResource.manifest.modified);
-    isNewer = !localModifiedTime ||
-      (catalogResource.remoteModifiedTime > localModifiedTime);
+    if (isLexiconSubject(catalogResource.subject)) {
+      isNewer = isRemoteLexiconNewer(catalogResource, localResource.version, localModifiedTime);
+    } else {
+      isNewer = !localModifiedTime ||
+        (catalogResource.remoteModifiedTime > localModifiedTime);
+    }
     catalogResource.localModifiedTime = localModifiedTime;
   } else {
     isNewer = true; // newer if not stored locally
@@ -205,6 +236,7 @@ function isLocalResourceManifestKeyOutdated(localResource, latestManifestKey, is
  * @param {array|null} config.filterByOwner - if given, a list of owners to allow for download, updatedCatalogResources and returned list will be limited to these owners
  * @param {object|null} config.latestManifestKey - for resource type make sure manifest key is at specific version, by subject
  * @param {string|null} config.stage - stage for search, default is production
+ * @param {boolean} config.includeLexicons - if true then also include the Greek and Hebrew lexicons, default is false
  * @return {Array.<{
  *                   languageId: String,
  *                   resourceId: String,
@@ -236,7 +268,7 @@ export function getLatestResources(catalog, localResourceList, config) {
   const config_ = {
     ...config,
     ignoreObsResources: true,
-    subjectFilters: TC_RESOURCES,
+    subjectFilters: config.includeLexicons ? [...TC_RESOURCES, ...Object.keys(LEXICON_SUBJECT_IDS)] : TC_RESOURCES,
   };
   let tCoreResources = parseCatalogResources(catalog, config_);
 
@@ -372,7 +404,6 @@ export function parseCatalogResources(catalog, config= {}) {
     // }
     const subject = catalogItem.subject;
     const languageId = catalogItem.languageId.toLowerCase();
-    const isCheckingLevel2 = catalogItem.checking_level >= 2;
     let resourceId = catalogItem.resourceId || '';
     if (resourceId.includes('_')) {
       // try to strip off languageId
@@ -385,6 +416,10 @@ export function parseCatalogResources(catalog, config= {}) {
       // console.log(`skipping OBS item: ${catalogItem.full_name}`);
       continue;
     }
+    // lexicons have their own requirements, and are only included when asked for
+    const isAcceptable = isLexiconSubject(subject) ?
+      !!config.includeLexicons && isSupportedLexicon(catalogItem, resourceId) :
+      (catalogItem.checking_level >= 2);
     const downloadUrl = catalogItem.downloadUrl;
     const remoteModifiedTime = catalogItem.modified;
     const isDesiredSubject = !config.subjectFilters ||
@@ -402,7 +437,7 @@ export function parseCatalogResources(catalog, config= {}) {
       console.log(`parseCatalogResources - skipping resource with no content ${getResourceInfo(catalogItem)}`);
       continue;
     }
-    if (isDesiredSubject && isCheckingLevel2 &&
+    if (isDesiredSubject && isAcceptable &&
       downloadUrl && remoteModifiedTime && languageId) {
       const foundResource = {
         languageId,

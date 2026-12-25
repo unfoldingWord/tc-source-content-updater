@@ -18,6 +18,7 @@ import {
 import * as parseHelpers from './parseHelpers';
 import * as downloadHelpers from './downloadHelpers';
 import * as moveResourcesHelpers from './moveResourcesHelpers';
+import {isLexiconSubject} from './lexiconHelpers';
 import {getOtherTnsOLVersions} from './translationHelps/tnArticleHelpers';
 // constants
 import * as errors from '../resources/errors';
@@ -274,7 +275,10 @@ export const downloadAndProcessResource = async (resource, resourcesPath, downlo
         throw Error(appendError(errors.UNABLE_TO_MOVE_RESOURCE_INTO_RESOURCES, err));
       }
       if (!doingPreRelease_) {
-        removeUnusedResources(resourcesPath, currentResourcePath, resource.languageId, resource.version, isGreekOrHebrew);
+        // TRICKY: old versions are only found when the owner is given. For now that is just done for lexicons, since other
+        //    resources may still need the older versions that have been accumulating.
+        const owner = isLexiconSubject(resource.subject) ? resource.owner : undefined;
+        removeUnusedResources(resourcesPath, currentResourcePath, resource.languageId, resource.version, isGreekOrHebrew, owner);
       }
     } else {
       throw Error(errors.FAILED_TO_PROCESS_RESOURCE);
