@@ -1,6 +1,6 @@
 # Plan: Download lexicons from Door43
 
-Status (2026-12-25): `en_ugl` v0.6 and `en_uhl` v0.3 are released with the `tc-ready` topic. Both now appear in a `prod` search with tC's topic filter, and every entry in both zips has `brief` and `long`. The findings below predate those releases. Step 2 is written and tested on branch `feature-mcleanb-download-lexicons`, but not committed or published. Steps 3 and 4 are next.
+Status (2026-12-25): `en_ugl` v0.6 and `en_uhl` v0.3 are released with the `tc-ready` topic. Both now appear in a `prod` search with tC's topic filter, and every entry in both zips has `brief` and `long`. The findings below predate those releases. Steps 2 and 3 are written and tested on branch `feature-mcleanb-download-lexicons` in each repo, but not committed. For testing, the new library build is copied into tC's `node_modules`; `package.json` still says 1.4.36, so `npm install` may undo that. Still to do: the Step 4 check in the app, then publish the library and update its version in tC.
 
 **Goal:** a translationCore (tC) user can use "Check for content updates" to get the latest released `unfoldingWord/en_ugl`. The same work covers `en_uhl` and other languages' lexicons.
 
