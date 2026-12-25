@@ -199,6 +199,9 @@ export const downloadAndProcessResource = async (resource, resourcesPath, downlo
   const doingPreRelease_ = doingPreRelease(resourcesPath, config);
   const resourceData = resource.catalogEntry ? resource.catalogEntry.resource : resource;
   if (!resource.version || (resource.version === 'master')) {
+    if (isLexiconSubject(resource.subject)) {
+      throw Error(formatError(resource, errors.LEXICON_NOT_RELEASED));
+    }
     if (!areWeOnline()) {
       const message = `Download ${resource.downloadUrl} error, disconnected from internet`;
       console.log(message);
