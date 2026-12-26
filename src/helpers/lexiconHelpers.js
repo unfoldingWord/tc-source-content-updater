@@ -11,6 +11,11 @@ export const LEXICON_SUBJECT_IDS = {
   'Hebrew-Aramaic_Lexicon': 'uhl',
 };
 export const LEXICON_IDS = Object.values(LEXICON_SUBJECT_IDS);
+// other ids that are used in the manifest of a lexicon. translationCore only looks for the ids above, so these are saved
+//    under those. Repos that have one of these in their name (e.g. en_uhal) are ignored for now.
+export const LEXICON_ID_ALIASES = {
+  'uhal': 'uhl',
+};
 // translationCore uses the highest lexicon version from any owner, so for now only this owner's lexicons are offered.
 //    Otherwise a higher version from another owner would silently replace it.
 export const LEXICON_OWNERS = ['unfoldingWord'];
@@ -20,6 +25,24 @@ export const LEXICON_CONTENT_FOLDER = 'content';
 export const LEXICON_ENTRY_FIELDS = ['brief', 'long', 'brief_modern', 'long_modern']; // the fields that translationCore uses
 const LEXICON_INDEX_FILE = 'index.json';
 const MAX_IDS_IN_MESSAGE = 10;
+
+/**
+ * get the id that translationCore uses for a lexicon
+ * @param {string} id - e.g. uhl or uhal
+ * @return {string} e.g. uhl. Ids that are not an alias are returned unchanged
+ */
+export function getLexiconId(id) {
+  return LEXICON_ID_ALIASES.hasOwnProperty(id) ? LEXICON_ID_ALIASES[id] : id;
+}
+
+/**
+ * get the catalog subject that goes with a lexicon id
+ * @param {string} id - e.g. uhl or uhal
+ * @return {string|undefined} undefined if id is not for a lexicon
+ */
+export function getLexiconSubject(id) {
+  return Object.keys(LEXICON_SUBJECT_IDS).find((subject) => LEXICON_SUBJECT_IDS[subject] === getLexiconId(id));
+}
 
 /**
  * check if subject is for an original language lexicon
@@ -64,17 +87,17 @@ function summarizeIds(ids) {
 export function parseLexiconManifest(manifest) {
   const core = (manifest && manifest.dublin_core) || {};
   const languageId = core.language && core.language.identifier;
-  const lexiconId = core.identifier;
+  const lexiconId = getLexiconId(core.identifier);
   const version = String(core.version === undefined ? '' : core.version).replace(/^v/i, '');
 
   if (!languageId) {
     throw new Error('Lexicon manifest has no language identifier');
   }
   if (!LEXICON_IDS.includes(lexiconId)) {
-    throw new Error(`Lexicon manifest identifier should be one of ${LEXICON_IDS.join(', ')}, but is ${lexiconId}`);
+    throw new Error(`Lexicon manifest identifier should be one of ${[...LEXICON_IDS, ...Object.keys(LEXICON_ID_ALIASES)].join(', ')}, but is ${lexiconId}`);
   }
 
-  const project = (manifest.projects || []).find(({identifier}) => identifier === lexiconId);
+  const project = (manifest.projects || []).find(({identifier}) => getLexiconId(identifier) === lexiconId);
   if (!project || !project.path) {
     throw new Error(`Lexicon manifest has no path for project ${lexiconId}`);
   }

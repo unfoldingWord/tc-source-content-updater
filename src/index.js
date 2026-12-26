@@ -446,7 +446,7 @@ Updater.prototype.downloadAndProcessResource = async function(resourceDetails, r
     downloadUrl,
     owner: owner || apiHelpers.DOOR43_CATALOG,
     remoteModifiedTime: '0001-01-01T00:00:00+00:00',
-    subject: 'Bible',
+    subject: lexiconHelpers.getLexiconSubject(resourceId) || 'Bible',
     catalogEntry: {
       subject: {},
       resource: {},
