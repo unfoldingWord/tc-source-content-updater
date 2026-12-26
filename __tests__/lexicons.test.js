@@ -45,6 +45,8 @@ function makeBranchEntry(branch = 'master') {
 
 const ULT = makeEntry({name: 'en_ult', subject: 'Aligned Bible', version: '80', checking_level: '3'});
 const UHL = makeEntry({name: 'en_uhl', subject: 'Hebrew-Aramaic Lexicon', version: '0.3'});
+const UHL_MARKED_UHAL = makeEntry({name: 'en_uhl', subject: 'Hebrew-Aramaic Lexicon', version: '0.4'}); // the fixture has uhal in its manifest
+const UHAL = makeEntry({name: 'en_uhal', subject: 'Hebrew-Aramaic Lexicon', version: '1.0'});
 
 /**
  * stub the search API. As on DCS, only entries with the requested subjects are returned
@@ -115,9 +117,17 @@ describe('lexicons', () => {
         makeEntry({owner: 'test_org'}),
         makeEntry({checking_level: '0'}),
         makeEntry({name: 'en_ugl_old'}),
-        makeEntry({name: 'en_uhal', subject: 'Hebrew-Aramaic Lexicon'}),
+        makeEntry({name: 'en_uhal'}), // id does not match subject
+        makeEntry({name: 'en_uhal_old', subject: 'Hebrew-Aramaic Lexicon'}),
         makeEntry({name: 'en_uhl'}), // id does not match subject
       ])).toEqual([]);
+    });
+
+    it('ignores repos named uhal', async () => {
+      expect(await getUpdates([UHAL])).toEqual([]);
+      for (const entries of [[UHL, UHAL], [UHAL, UHL]]) {
+        expect(await getUpdates(entries)).toEqual(['unfoldingWord/en_uhl']);
+      }
     });
 
     it('does not offer a branch, even if it is named like a version', async () => {
@@ -234,6 +244,43 @@ describe('lexicons', () => {
     });
   });
 
+  describe('download of Hebrew lexicons', () => {
+    [['uhl', UHL, 'v0.3'], ['uhal', UHL_MARKED_UHAL, 'v0.4']].forEach(([id, entry, version]) => {
+      it(`installs a lexicon with ${id} in its manifest in the uhl folder`, async () => {
+        mockSearch([entry]);
+        const updater = new Updater();
+        await updater.getLatestResources([], LEXICONS);
+        await updater.downloadResources(['en'], RESOURCES);
+
+        const lexicons = path.join(RESOURCES, 'en/lexicons');
+        expect(fs.readdirSync(lexicons)).toEqual(['uhl']);
+        const installed = path.join(lexicons, 'uhl', `${version}_unfoldingWord`);
+        expect(fs.readJsonSync(path.join(installed, 'content/430.json'))).toEqual({brief: 'God', long: 'God, gods'});
+
+        // now it is up to date
+        await updater.getLatestResources(apiHelpers.getLocalResourceList(RESOURCES, LEXICONS), LEXICONS);
+        expect(updater.updatedCatalogResources).toEqual([]);
+      });
+    });
+  });
+
+  describe('download of a specific lexicon', () => {
+    [['ugl', '0.6', 'ugl', '26'], ['uhl', '0.3', 'uhl', '430'], ['uhl', '0.4', 'uhl', '430']].forEach(([resourceId, version, folder, entry]) => {
+      it(`installs ${resourceId} ${version} in the ${folder} folder`, async () => {
+        const details = {languageId: 'en', resourceId, version, owner: 'unfoldingWord'};
+        await new Updater().downloadAndProcessResource(details, RESOURCES);
+        const installed = path.join(RESOURCES, 'en/lexicons', folder, `v${version}_unfoldingWord`);
+        expect(fs.existsSync(path.join(installed, `content/${entry}.json`))).toBeTruthy();
+      });
+    });
+  });
+
+  it('does not download a specific lexicon from a repo named uhal', async () => {
+    const details = {languageId: 'en', resourceId: 'uhal', version: '1.0', owner: 'unfoldingWord'};
+    await expect(new Updater().downloadAndProcessResource(details, RESOURCES)).rejects.toThrow(/not supported/);
+    expect(fs.existsSync(path.join(RESOURCES, 'en'))).toBeFalsy();
+  });
+
   describe('processLexicon', () => {
     const SOURCE = '/source';
     const OUTPUT = '/output';
@@ -243,12 +290,13 @@ describe('lexicons', () => {
      * create a lexicon repo
      * @param {string} projectPath
      * @param {object} files - by path
-     * @param {string} identifier
+     * @param {string} identifier - in dublin_core
+     * @param {string} projectId - in projects
      */
-    function makeRepo(projectPath, files, identifier = 'uhl') {
+    function makeRepo(projectPath, files, identifier = 'uhl', projectId = identifier) {
       fs.outputJsonSync(path.join(SOURCE, 'manifest.json'), {
         dublin_core: {identifier, language: {identifier: 'es-419'}, version: '1.2'},
-        projects: [{identifier, path: projectPath}],
+        projects: [{identifier: projectId, path: projectPath}],
       });
       Object.keys(files).forEach((name) => fs.outputFileSync(path.join(SOURCE, name), files[name]));
     }
@@ -262,6 +310,14 @@ describe('lexicons', () => {
       expect(fs.readJsonSync(path.join(OUTPUT, 'content/1.json'))).toEqual({brief: 'padre', long: 'padre'});
     });
 
+    [['uhl', 'uhl'], ['uhal', 'uhal'], ['uhl', 'uhal'], ['uhal', 'uhl']].forEach(([coreId, projectId]) => {
+      it(`supports a manifest with ${coreId} in dublin_core and ${projectId} in projects`, () => {
+        makeRepo('./content', {'content/1.json': GOOD}, coreId, projectId);
+        process();
+        expect(fs.readdirSync(path.join(OUTPUT, 'content'))).toEqual(['1.json']);
+      });
+    });
+
     [
       ['an entry that is not JSON', './content', {'content/1.json': GOOD, 'content/2.json': '{'}, /2\.json/],
       ['an empty long', './content', {'content/1.json': GOOD, 'content/2.json': '{"brief":"a","long":" "}'}, /"long" text: 1 \(2\)/],
@@ -270,7 +326,7 @@ describe('lexicons', () => {
       ['a path outside of the repo', './content/../../other', {'content/1.json': GOOD}, /outside/],
       ['an absolute path', '/other', {'content/1.json': GOOD}, /outside/],
       ['the wrong lexicon', './content', {'content/1.json': GOOD}, /Expected lexicon es-419_uhl/, 'ugl'],
-      ['an unknown identifier', './content', {'content/1.json': GOOD}, /should be one of/, 'uhal'],
+      ['an unknown identifier', './content', {'content/1.json': GOOD}, /should be one of/, 'xyz'],
     ].forEach(([name, projectPath, files, message, identifier]) => {
       it(`fails without writing anything if there is ${name}`, () => {
         makeRepo(projectPath, files, identifier);

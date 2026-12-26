@@ -18,7 +18,7 @@ import {
 import * as parseHelpers from './parseHelpers';
 import * as downloadHelpers from './downloadHelpers';
 import * as moveResourcesHelpers from './moveResourcesHelpers';
-import {isLexiconSubject} from './lexiconHelpers';
+import {isLexiconSubject, LEXICON_ID_ALIASES} from './lexiconHelpers';
 import {getOtherTnsOLVersions} from './translationHelps/tnArticleHelpers';
 // constants
 import * as errors from '../resources/errors';
@@ -194,6 +194,10 @@ export const downloadAndProcessResource = async (resource, resourcesPath, downlo
   if (config.getCancelState && config.getCancelState()) {
     console.warn(`downloadAndProcessResource() download of ${resource.downloadUrl} cancelled`);
     return; // if user cancelled then skip
+  }
+
+  if (isLexiconSubject(resource.subject) && LEXICON_ID_ALIASES.hasOwnProperty(resource.resourceId)) {
+    throw Error(formatError(resource, errors.LEXICON_REPO_NOT_SUPPORTED));
   }
 
   const doingPreRelease_ = doingPreRelease(resourcesPath, config);

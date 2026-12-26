@@ -109,7 +109,9 @@ await Updater.downloadResources(['en'], resourcesPath);
 - They are saved as `<languageId>/lexicons/<ugl|uhl>/v<version>_<owner>/content/<Strong's number>.json`, with only the `brief`, `long`, `brief_modern` and `long_modern` fields. Older versions from the same owner are deleted.
 - A lexicon is offered if its version is higher than the local one, so each release needs a new version number.
 - Only releases are downloaded, never the `master` branch. This is also true for `STAGE.LATEST`, which gets the production release of each lexicon.
-- To be offered, a repo must be in the `unfoldingWord` org and have a release. Its `manifest.yaml` needs the subject `Greek Lexicon` with identifier `ugl`, or `Hebrew-Aramaic Lexicon` with `uhl`, and a checking level of at least 1.
+- To be offered, a repo must be in the `unfoldingWord` org and have a release. Its `manifest.yaml` needs the subject `Greek Lexicon` with identifier `ugl`, or `Hebrew-Aramaic Lexicon` with `uhl` (or `uhal`), and a checking level of at least 1.
+- A repo named `<languageId>_uhl` can have the identifier `uhal` in its manifest. It is still saved as `uhl`, since that is where translationCore looks for it. Repos named `<languageId>_uhal` are ignored for now.
+- Entries must be JSON files named by Strong's number (e.g. `430.json`).
 
 ## Testing your changes without publishing new version
 
