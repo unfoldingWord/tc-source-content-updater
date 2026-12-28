@@ -2,7 +2,7 @@
 import semver from 'semver';
 import * as ERROR from '../resources/errors';
 import {sortDownloableResources} from './resourcesDownloadHelpers';
-import {isLexiconSubject, isSupportedLexicon, LEXICON_SUBJECT_IDS} from './lexiconHelpers';
+import {getLexiconId, getLexiconRepoIds, isLexiconSubject, isSupportedLexicon, LEXICON_SUBJECT_IDS} from './lexiconHelpers';
 
 // the following are the subject found in the door43 catalog.
 // if a subject isn't found in this list then it will be ignored by the source content updater
@@ -439,9 +439,10 @@ export function parseCatalogResources(catalog, config= {}) {
     }
     if (isDesiredSubject && isAcceptable &&
       downloadUrl && remoteModifiedTime && languageId) {
+      const isLexicon = isLexiconSubject(subject);
       const foundResource = {
         languageId,
-        resourceId,
+        resourceId: isLexicon ? getLexiconId(resourceId) : resourceId,
         remoteModifiedTime,
         downloadUrl,
         version,
@@ -452,7 +453,14 @@ export function parseCatalogResources(catalog, config= {}) {
           resource: catalogItem,
         },
       };
-      catalogResources.push(foundResource);
+      // the Hebrew lexicon can be in a repo named either uhal or uhl. If there are both, only return the preferred one
+      const duplicate = isLexicon ? catalogResources.findIndex((item) => (item.languageId === languageId) &&
+        (item.owner === foundResource.owner) && (item.resourceId === foundResource.resourceId)) : -1;
+      if (duplicate < 0) {
+        catalogResources.push(foundResource);
+      } else if (getLexiconRepoIds(resourceId)[0] === resourceId) {
+        catalogResources[duplicate] = foundResource;
+      }
     } else {
       console.log(`parseCatalogResources - skipping ${getResourceInfo(catalogItem)}`);
     }

@@ -123,11 +123,36 @@ describe('lexicons', () => {
       ])).toEqual([]);
     });
 
-    it('ignores repos named uhal', async () => {
-      expect(await getUpdates([UHAL])).toEqual([]);
-      for (const entries of [[UHL, UHAL], [UHAL, UHL]]) {
-        expect(await getUpdates(entries)).toEqual(['unfoldingWord/en_uhl']);
-      }
+    describe('repos named uhal', () => {
+      const getUrls = async (entries) => {
+        mockSearch(entries);
+        const updater = new Updater();
+        await updater.getLatestResources([], LEXICONS);
+        return updater.updatedCatalogResources.map(({resourceId, downloadUrl}) => [resourceId, downloadUrl]);
+      };
+
+      it('are offered as uhl', async () => {
+        expect(await getUrls([UHAL])).toEqual([['uhl', UHAL.zipball_url]]);
+      });
+
+      it('are preferred over uhl, even if uhl has a higher version', async () => {
+        const newerUhl = makeEntry({name: 'en_uhl', subject: 'Hebrew-Aramaic Lexicon', version: '2.0'});
+        for (const entries of [[UHL, UHAL], [UHAL, UHL], [newerUhl, UHAL], [UHAL, newerUhl]]) {
+          expect(await getUrls(entries)).toEqual([['uhl', UHAL.zipball_url]]);
+        }
+      });
+
+      it('do not replace uhl if they are not supported', async () => {
+        const unsupported = {...UHAL, repo: {checking_level: '0'}};
+        for (const entries of [[UHL, unsupported], [unsupported, UHL]]) {
+          expect(await getUrls(entries)).toEqual([['uhl', UHL.zipball_url]]);
+        }
+      });
+
+      it('do not replace the uhl of another language', async () => {
+        const french = makeEntry({name: 'fr_uhl', language: 'fr', subject: 'Hebrew-Aramaic Lexicon'});
+        expect((await getUrls([french, UHAL])).length).toEqual(2);
+      });
     });
 
     it('does not offer a branch, even if it is named like a version', async () => {
@@ -245,8 +270,8 @@ describe('lexicons', () => {
   });
 
   describe('download of Hebrew lexicons', () => {
-    [['uhl', UHL, 'v0.3'], ['uhal', UHL_MARKED_UHAL, 'v0.4']].forEach(([id, entry, version]) => {
-      it(`installs a lexicon with ${id} in its manifest in the uhl folder`, async () => {
+    [['uhl', UHL, 'v0.3'], ['uhal', UHL_MARKED_UHAL, 'v0.4'], ['uhal', UHAL, 'v1.0']].forEach(([id, entry, version]) => {
+      it(`installs ${entry.name} with ${id} in its manifest in the uhl folder`, async () => {
         mockSearch([entry]);
         const updater = new Updater();
         await updater.getLatestResources([], LEXICONS);
@@ -265,19 +290,27 @@ describe('lexicons', () => {
   });
 
   describe('download of a specific lexicon', () => {
-    [['ugl', '0.6', 'ugl', '26'], ['uhl', '0.3', 'uhl', '430'], ['uhl', '0.4', 'uhl', '430']].forEach(([resourceId, version, folder, entry]) => {
+    [['ugl', '0.6', 'ugl', '26'], ['uhl', '0.3', 'uhl', '430'], ['uhl', '0.4', 'uhl', '430'],
+      ['uhal', '1.0', 'uhl', '430'], ['uhl', '1.0', 'uhl', '430'], ['uhal', '0.3', 'uhl', '430']].forEach(([resourceId, version, folder, entry]) => {
       it(`installs ${resourceId} ${version} in the ${folder} folder`, async () => {
         const details = {languageId: 'en', resourceId, version, owner: 'unfoldingWord'};
-        await new Updater().downloadAndProcessResource(details, RESOURCES);
+        const updater = new Updater();
+        await updater.downloadAndProcessResource(details, RESOURCES);
+        expect(updater.getLatestDownloadErrors()).toEqual([]);
         const installed = path.join(RESOURCES, 'en/lexicons', folder, `v${version}_unfoldingWord`);
         expect(fs.existsSync(path.join(installed, `content/${entry}.json`))).toBeTruthy();
       });
     });
   });
 
-  it('does not download a specific lexicon from a repo named uhal', async () => {
-    const details = {languageId: 'en', resourceId: 'uhal', version: '1.0', owner: 'unfoldingWord'};
-    await expect(new Updater().downloadAndProcessResource(details, RESOURCES)).rejects.toThrow(/not supported/);
+  it('tries both repo names, uhal first, before failing to download a specific lexicon', async () => {
+    const details = {languageId: 'en', resourceId: 'uhl', version: '9.9', owner: 'unfoldingWord'};
+    const updater = new Updater();
+    await expect(updater.downloadAndProcessResource(details, RESOURCES)).rejects.toThrow();
+    expect(updater.getLatestDownloadErrors().map(({downloadUrl}) => downloadUrl)).toEqual([
+      `${DCS_BASE_URL}/unfoldingWord/en_uhal/archive/v9.9.zip`,
+      `${DCS_BASE_URL}/unfoldingWord/en_uhl/archive/v9.9.zip`,
+    ]);
     expect(fs.existsSync(path.join(RESOURCES, 'en'))).toBeFalsy();
   });
 

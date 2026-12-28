@@ -11,8 +11,8 @@ export const LEXICON_SUBJECT_IDS = {
   'Hebrew-Aramaic_Lexicon': 'uhl',
 };
 export const LEXICON_IDS = Object.values(LEXICON_SUBJECT_IDS);
-// other ids that are used in the manifest of a lexicon. translationCore only looks for the ids above, so these are saved
-//    under those. Repos that have one of these in their name (e.g. en_uhal) are ignored for now.
+// other ids that are used in the repo name (e.g. en_uhal) or manifest of a lexicon. translationCore only looks for the
+//    ids above, so these are saved under those. Repos named with one of these are preferred, see getLexiconRepoIds().
 export const LEXICON_ID_ALIASES = {
   'uhal': 'uhl',
 };
@@ -33,6 +33,17 @@ const MAX_IDS_IN_MESSAGE = 10;
  */
 export function getLexiconId(id) {
   return LEXICON_ID_ALIASES.hasOwnProperty(id) ? LEXICON_ID_ALIASES[id] : id;
+}
+
+/**
+ * get the ids that can be used in the repo name of a lexicon, with the preferred one first
+ * @param {string} id - e.g. uhl or uhal
+ * @return {string[]} e.g. ['uhal', 'uhl']. Ids that are not for a lexicon with an alias are returned unchanged
+ */
+export function getLexiconRepoIds(id) {
+  const lexiconId = getLexiconId(id);
+  const aliases = Object.keys(LEXICON_ID_ALIASES).filter((alias) => LEXICON_ID_ALIASES[alias] === lexiconId);
+  return [...aliases, lexiconId];
 }
 
 /**
@@ -57,12 +68,12 @@ export function isLexiconSubject(subject) {
 /**
  * check if catalog item is a lexicon that we support. It must be a release, not a branch such as master
  * @param {object} catalogItem
- * @param {string} resourceId - id of the catalog item without the language
+ * @param {string} resourceId - id of the catalog item without the language, e.g. uhl or uhal
  * @return {boolean}
  */
 export function isSupportedLexicon(catalogItem, resourceId) {
   return isLexiconSubject(catalogItem.subject) &&
-    (LEXICON_SUBJECT_IDS[catalogItem.subject.replace(/ /g, '_')] === resourceId) &&
+    (LEXICON_SUBJECT_IDS[catalogItem.subject.replace(/ /g, '_')] === getLexiconId(resourceId)) &&
     LEXICON_OWNERS.includes(catalogItem.owner) &&
     (catalogItem.ref_type === 'tag') &&
     (catalogItem.checking_level >= LEXICON_MIN_CHECKING_LEVEL);
