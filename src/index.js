@@ -431,33 +431,46 @@ Updater.prototype.processTranslationNotes = function(resource, sourcePath, outpu
  */
 Updater.prototype.downloadAndProcessResource = async function(resourceDetails, resourcesPath, config={}) {
   const {languageId, resourceId, version, owner} = resourceDetails;
-  const resourceName = `${languageId}_${resourceId}`;
   const version_ = (version !== 'master') ? apiHelpers.formatVersionWithV(version) : version;
   const baseUrl = config.DCS_BASE_URL || apiHelpers.DCS_BASE_URL;
-  let downloadUrl = `${baseUrl}/${owner}/${resourceName}/archive/${version_}.zip`;
-  if ((owner === apiHelpers.DOOR43_CATALOG) && (baseUrl === apiHelpers.DCS_BASE_URL)) {
-    // redirect to UW org
-    downloadUrl = `${baseUrl}/${apiHelpers.CN_CATALOG}/${resourceName}/archive/${version_}.zip`;
-  }
-  const resource = {
+  // redirect Door43-Catalog to UW org
+  const isDoor43Catalog = (owner === apiHelpers.DOOR43_CATALOG) && (baseUrl === apiHelpers.DCS_BASE_URL);
+  const repoOwner = isDoor43Catalog ? apiHelpers.CN_CATALOG : owner;
+  const lexiconSubject = lexiconHelpers.getLexiconSubject(resourceId);
+  // the Hebrew lexicon can be in a repo named either uhal or uhl, so try the preferred one first
+  const repoIds = lexiconSubject ? lexiconHelpers.getLexiconRepoIds(resourceId) : [resourceId];
+  const getResource = (repoId) => ({
     languageId,
     resourceId,
     version: apiHelpers.formatVersionWithoutV(version),
-    downloadUrl,
+    downloadUrl: `${baseUrl}/${repoOwner}/${languageId}_${repoId}/archive/${version_}.zip`,
     owner: owner || apiHelpers.DOOR43_CATALOG,
     remoteModifiedTime: '0001-01-01T00:00:00+00:00',
-    subject: lexiconHelpers.getLexiconSubject(resourceId) || 'Bible',
+    subject: lexiconSubject || 'Bible',
     catalogEntry: {
       subject: {},
       resource: {},
       format: {},
     },
-  };
+  });
   this.downloadErrors = [];
   let result = null;
   try {
     resourcesDownloadHelpers.showOnlineStatus();
-    result = await resourcesDownloadHelpers.downloadAndProcessResource(resource, resourcesPath, this.downloadErrors);
+    for (const repoId of repoIds) {
+      try {
+        result = await resourcesDownloadHelpers.downloadAndProcessResource(getResource(repoId), resourcesPath, this.downloadErrors);
+        this.downloadErrors = []; // forget about repos that were not found
+        break;
+      } catch (e) {
+        const lastError = this.downloadErrors[this.downloadErrors.length - 1];
+        const couldNotDownload = lastError && !lastError.parseError; // parseError is set if the download completed
+        if (!couldNotDownload || (repoId === repoIds[repoIds.length - 1])) {
+          throw e;
+        }
+        console.log(`downloadAndProcessResource() - could not download ${languageId}_${repoId}, trying next repo name`);
+      }
+    }
     const importsPath = path.join(resourcesPath, 'imports'); // Remove imports folder
     fs.removeSync(importsPath);
   } catch (e) {

@@ -110,7 +110,7 @@ await Updater.downloadResources(['en'], resourcesPath);
 - A lexicon is offered if its version is higher than the local one, so each release needs a new version number.
 - Only releases are downloaded, never the `master` branch. This is also true for `STAGE.LATEST`, which gets the production release of each lexicon.
 - To be offered, a repo must be in the `unfoldingWord` org and have a release. Its `manifest.yaml` needs the subject `Greek Lexicon` with identifier `ugl`, or `Hebrew-Aramaic Lexicon` with `uhl` (or `uhal`), and a checking level of at least 1.
-- A repo named `<languageId>_uhl` can have the identifier `uhal` in its manifest. It is still saved as `uhl`, since that is where translationCore looks for it. Repos named `<languageId>_uhal` are ignored for now.
+- The Hebrew-Aramaic lexicon repo can be named `<languageId>_uhal` (preferred) or `<languageId>_uhl`, and its manifest can use either identifier. It is always listed and saved as `uhl`, since that is where translationCore looks for it. If a language has a supported release in both repos, only the one from `_uhal` is offered, even if `_uhl` has a higher version.
 - Entries must be JSON files named by Strong's number (e.g. `430.json`).
 
 ## Testing your changes without publishing new version
