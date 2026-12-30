@@ -193,6 +193,9 @@ describe('lexicons', () => {
       ['newer version', local('v0.10'), false],
       ['pre-release of the version', local('v0.6-rc1', '2026-12-01T00:00:00Z'), true],
       ['newer version from another owner', local('v0.9', undefined, 'Door43-Catalog'), true],
+      ['same version in an older format', [{...local('v0.6')[0], lexiconFormat: 1}], true],
+      ['same version in the current format', [{...local('v0.6')[0], lexiconFormat: lexiconHelpers.LEXICON_FORMAT}], false],
+      ['newer version in an older format', [{...local('v0.7')[0], lexiconFormat: 1}], false],
     ].forEach(([name, localResourceList, expected]) => {
       it(`${expected ? 'offers' : 'does not offer'} the lexicon if local has ${name}`, async () => {
         expect(await getUpdates([makeEntry()], localResourceList)).toEqual(expected ? ['unfoldingWord/en_ugl'] : []);
@@ -254,11 +257,11 @@ describe('lexicons', () => {
       expect(exists('v0.5_unfoldingWord')).toBeFalsy();
       expect(exists('v0.3_Door43-Catalog')).toBeTruthy();
       const installed = path.join(UGL_PATH, 'v0.6_unfoldingWord');
-      expect(fs.readdirSync(installed).sort()).toEqual(['content', 'manifest.json']);
+      expect(fs.readdirSync(installed).sort()).toEqual(['content', 'format.json', 'manifest.json']);
       expect(fs.readdirSync(path.join(installed, 'content')).sort()).toEqual(['2316.json', '26.json']);
       expect(fs.readJsonSync(path.join(installed, 'content/26.json')))
-        .toEqual({brief: 'love', long: 'to love, loving concern', brief_modern: 'love'});
-      expect(fs.readJsonSync(path.join(installed, 'content/2316.json'))).toEqual({brief: '', long: 'God'});
+        .toEqual({brief: 'love', long: 'to love, loving concern', brief_modern: 'love', senses: [{id: '1'}]});
+      expect(fs.readJsonSync(path.join(installed, 'content/2316.json'))).toEqual({brief: '', long: 'God', lemma: 'x'});
       const manifest = fs.readJsonSync(path.join(installed, 'manifest.json'));
       expect(manifest).toMatchObject({version: '0.6', stage: 'prod', catalog_modified_time: '2026-12-24T12:00:20Z'});
       expect(fs.existsSync(bible)).toBeTruthy();
@@ -267,6 +270,22 @@ describe('lexicons', () => {
       await updater.getLatestResources(apiHelpers.getLocalResourceList(RESOURCES, LEXICONS), LEXICONS);
       expect(updater.updatedCatalogResources).toEqual([]);
     });
+  });
+
+  it('replaces the same version that was installed in an older format', async () => {
+    const installed = path.join(UGL_PATH, 'v0.6_unfoldingWord');
+    fs.outputJsonSync(path.join(installed, 'content/26.json'), {brief: 'old', long: 'old'});
+    fs.outputJsonSync(path.join(installed, 'content/9999.json'), {brief: 'old', long: 'old'});
+    mockSearch([makeEntry()]);
+    const updater = new Updater();
+    await updater.getLatestResources(apiHelpers.getLocalResourceList(RESOURCES, LEXICONS), LEXICONS);
+    await updater.downloadResources(['en'], RESOURCES);
+
+    expect(fs.readJsonSync(path.join(installed, 'content/26.json')).brief).toEqual('love');
+    expect(fs.existsSync(path.join(installed, 'content/9999.json'))).toBeFalsy();
+    expect(lexiconHelpers.getLexiconFormat(installed)).toEqual(lexiconHelpers.LEXICON_FORMAT);
+    await updater.getLatestResources(apiHelpers.getLocalResourceList(RESOURCES, LEXICONS), LEXICONS);
+    expect(updater.updatedCatalogResources).toEqual([]);
   });
 
   describe('download of Hebrew lexicons', () => {
@@ -339,8 +358,21 @@ describe('lexicons', () => {
     it('supports entries at the top of the repo, and copies the index', () => {
       makeRepo('./content', {'content/1.json': GOOD, 'index.json': '{"1":"a"}'});
       process();
-      expect(fs.readdirSync(OUTPUT).sort()).toEqual(['content', 'index.json']);
+      expect(fs.readdirSync(OUTPUT).sort()).toEqual(['content', 'format.json', 'index.json']);
       expect(fs.readJsonSync(path.join(OUTPUT, 'content/1.json'))).toEqual({brief: 'padre', long: 'padre'});
+    });
+
+    it('saves everything that is in the entries', () => {
+      const entries = {
+        1: {brief: '', long: 'b', ubsId: '1', notes: [], aramaic: false, senses: [{id: '1', synonyms: ['x'], coordinates: [{a: 1}]}],
+          otherEntries: [{lemma: 'x', relatedLemmas: ['y']}], somethingNew: {a: null}},
+        2: {brief: 'a', long: 'b', entries: [{strong: 'H0002', pos: ['verbo'], senses: [{domainCode: '002', refs: {GEN: '1:1,3'}}]}]},
+        3: {long: 'no brief'},
+      };
+      makeRepo('./content', Object.keys(entries).reduce((files, id) =>
+        ({...files, [`content/${id}.json`]: JSON.stringify(entries[id])}), {}));
+      process();
+      Object.keys(entries).forEach((id) => expect(fs.readJsonSync(path.join(OUTPUT, `content/${id}.json`))).toEqual(entries[id]));
     });
 
     [['uhl', 'uhl'], ['uhal', 'uhal'], ['uhl', 'uhal'], ['uhal', 'uhl']].forEach(([coreId, projectId]) => {

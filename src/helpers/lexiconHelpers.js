@@ -22,7 +22,11 @@ export const LEXICON_OWNERS = ['unfoldingWord'];
 export const LEXICON_MIN_CHECKING_LEVEL = 1;
 export const LEXICONS_FOLDER = 'lexicons';
 export const LEXICON_CONTENT_FOLDER = 'content';
-export const LEXICON_ENTRY_FIELDS = ['brief', 'long', 'brief_modern', 'long_modern']; // the fields that translationCore uses
+// Each lexicon folder has a file with the format of its entries, so that lexicons saved by an older version get replaced even
+//    though their version is the same. Without the file it is 1, which only has the brief and long texts of the entries.
+//    In 2 the entries are saved as they are in the repo.
+export const LEXICON_FORMAT = 2;
+export const LEXICON_FORMAT_FILE = 'format.json';
 const LEXICON_INDEX_FILE = 'index.json';
 const MAX_IDS_IN_MESSAGE = 10;
 
@@ -80,6 +84,21 @@ export function isSupportedLexicon(catalogItem, resourceId) {
 }
 
 /**
+ * get the format of the entries in a lexicon folder
+ * @param {string} versionPath - lexicon folder including the version
+ * @return {number} 1 if the folder does not say
+ */
+export function getLexiconFormat(versionPath) {
+  const formatPath = path.join(versionPath, LEXICON_FORMAT_FILE);
+  try {
+    return (fs.existsSync(formatPath) && fs.readJsonSync(formatPath).format) || 1;
+  } catch (e) {
+    console.warn(`getLexiconFormat() - could not read ${formatPath}`, e);
+    return 1;
+  }
+}
+
+/**
  * shorten a list of entry ids for use in a message
  * @param {string[]} ids
  * @return {string}
@@ -123,7 +142,7 @@ export function parseLexiconManifest(manifest) {
 /**
  * read and validate all the entries in a folder
  * @param {string} contentPath - folder with a <Strong's number>.json file for each entry
- * @return {{entries: object, emptyBriefs: string[]}} entries by id, with only the fields that translationCore uses
+ * @return {{entries: object, emptyBriefs: string[]}} entries by id, with everything that is in the files
  *    (throws exception if any are not valid)
  */
 export function readLexiconEntries(contentPath) {
@@ -154,16 +173,10 @@ export function readLexiconEntries(contentPath) {
       continue;
     }
 
-    const entry = {brief: ''};
-    for (const field of LEXICON_ENTRY_FIELDS) {
-      if (data[field]) {
-        entry[field] = data[field];
-      }
-    }
-    if (!entry.brief) {
+    if (!data.brief) {
       emptyBriefs.push(id);
     }
-    entries[id] = entry;
+    entries[id] = data;
   }
 
   if (invalid.length) {
@@ -177,7 +190,7 @@ export function readLexiconEntries(contentPath) {
 
 /**
  * Processes the extracted files of a lexicon into the layout that translationCore reads: content/<Strong's number>.json,
- *    plus index.json if the repo has one next to its entries. Nothing is written unless all the entries are valid.
+ *    plus format.json, and index.json if the repo has one next to its entries. Nothing is written unless all the entries are valid.
  * @param {object} resource - resource object
  * @param {string} sourcePath - path to the extracted files that came from the zip file in the catalog
  * @param {string} outputPath - path to place the processed files WITHOUT version in the path
@@ -215,6 +228,8 @@ export function processLexicon(resource, sourcePath, outputPath) {
   for (const id of Object.keys(entries)) {
     fs.outputJsonSync(path.join(outputPath, LEXICON_CONTENT_FOLDER, `${id}.json`), entries[id]);
   }
+
+  fs.outputJsonSync(path.join(outputPath, LEXICON_FORMAT_FILE), {format: LEXICON_FORMAT});
 
   const indexPath = path.join(path.dirname(sourceContentPath), LEXICON_INDEX_FILE);
   if (fs.existsSync(indexPath)) {

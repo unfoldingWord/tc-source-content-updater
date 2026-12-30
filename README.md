@@ -106,8 +106,8 @@ await Updater.getLatestResources(localResourceList, config);
 await Updater.downloadResources(['en'], resourcesPath);
 ```
 
-- They are saved as `<languageId>/lexicons/<ugl|uhl>/v<version>_<owner>/content/<Strong's number>.json`, with only the `brief`, `long`, `brief_modern` and `long_modern` fields. Older versions from the same owner are deleted.
-- A lexicon is offered if its version is higher than the local one, so each release needs a new version number.
+- They are saved as `<languageId>/lexicons/<ugl|uhl>/v<version>_<owner>/content/<Strong's number>.json`, with everything that is in the entries of the repo. The `es-419` lexicons have their own format, which is not converted. Older versions from the same owner are deleted.
+- A lexicon is offered if its version is higher than the local one, so each release needs a new version number. The same version is offered again if the local one was saved in an older format (`format.json` in its folder, see `LEXICON_FORMAT`).
 - Only releases are downloaded, never the `master` branch. This is also true for `STAGE.LATEST`, which gets the production release of each lexicon.
 - To be offered, a repo must be in the `unfoldingWord` org and have a release. Its `manifest.yaml` needs the subject `Greek Lexicon` with identifier `ugl`, or `Hebrew-Aramaic Lexicon` with `uhl` (or `uhal`), and a checking level of at least 1.
 - The Hebrew-Aramaic lexicon repo can be named `<languageId>_uhal` (preferred) or `<languageId>_uhl`, and its manifest can use either identifier. It is always listed and saved as `uhl`, since that is where translationCore looks for it. If a language has a supported release in both repos, only the one from `_uhal` is offered, even if `_uhl` has a higher version.
