@@ -9,7 +9,7 @@ import {
   getVersionAndOwnerFromPath,
 } from './resourcesHelpers';
 import {getResourceInfo, RESOURCE_ID_MAP} from './parseHelpers';
-import {LEXICON_CONTENT_FOLDER, LEXICONS_FOLDER} from './lexiconHelpers';
+import {getLexiconFormat, LEXICON_CONTENT_FOLDER, LEXICONS_FOLDER} from './lexiconHelpers';
 
 const request = require('request');
 export const DOOR43_CATALOG = `Door43-Catalog`;
@@ -617,6 +617,7 @@ function addLocalLexicons(resourcesPath, languageId, localResourceList) {
         version,
         modifiedTime: manifest.catalog_modified_time,
         manifest,
+        lexiconFormat: getLexiconFormat(versionPath),
       });
     }
   }

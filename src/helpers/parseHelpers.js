@@ -2,7 +2,7 @@
 import semver from 'semver';
 import * as ERROR from '../resources/errors';
 import {sortDownloableResources} from './resourcesDownloadHelpers';
-import {getLexiconId, getLexiconRepoIds, isLexiconSubject, isSupportedLexicon, LEXICON_SUBJECT_IDS} from './lexiconHelpers';
+import {getLexiconId, getLexiconRepoIds, isLexiconSubject, isSupportedLexicon, LEXICON_FORMAT, LEXICON_SUBJECT_IDS} from './lexiconHelpers';
 
 // the following are the subject found in the door43 catalog.
 // if a subject isn't found in this list then it will be ignored by the source content updater
@@ -111,19 +111,21 @@ export function getUpdatedLanguageList(updatedRemoteResources) {
 
 /**
  * check if the lexicon in the catalog is newer than the local one. This goes by version rather than by modified time,
- *    since the lexicons bundled with translationCore have no manifest with the modified time.
+ *    since the lexicons bundled with translationCore have no manifest with the modified time. The same version is also
+ *    offered again if the local one was saved in an older format, which has less of each entry.
  * @param {object} catalogResource
  * @param {string} localVersion - e.g. v0.5
  * @param {string|undefined} localModifiedTime
+ * @param {number} [localFormat]
  * @return {boolean}
  */
-function isRemoteLexiconNewer(catalogResource, localVersion, localModifiedTime) {
+function isRemoteLexiconNewer(catalogResource, localVersion, localModifiedTime, localFormat = LEXICON_FORMAT) {
   const clean = (version) => String(version || '').replace(/^v/i, '');
   const remote = clean(catalogResource.version);
   const local = clean(localVersion);
 
   if (remote === local) {
-    return false;
+    return localFormat < LEXICON_FORMAT;
   }
   if (semver.coerce(remote) && semver.coerce(local)) {
     const difference = compareVersions(remote, local);
@@ -156,7 +158,7 @@ function isRemoteNewerResLookup(resourceId, remoteResources, localResource) {
     catalogResource = remoteResources[index];
     const localModifiedTime = localResource.modifiedTime || (localResource.manifest && localResource.manifest.modified);
     if (isLexiconSubject(catalogResource.subject)) {
-      isNewer = isRemoteLexiconNewer(catalogResource, localResource.version, localModifiedTime);
+      isNewer = isRemoteLexiconNewer(catalogResource, localResource.version, localModifiedTime, localResource.lexiconFormat);
     } else {
       isNewer = !localModifiedTime ||
         (catalogResource.remoteModifiedTime > localModifiedTime);
